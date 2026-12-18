@@ -2,7 +2,7 @@
 
 # Leicestershire Libraries for Home Assistant
 
-Unofficial, read-only beta for the Leicestershire library catalogue. Built with help from OpenAI Codex.
+Unofficial, read-only integration for the Leicestershire library catalogue. Built with help from OpenAI Codex.
 
 The integration signs in to the catalogue and scrapes loan details from the HTML of your account pages. It doesn’t use a library API, so changes to the website may interrupt updates.
 
@@ -17,6 +17,8 @@ The integration signs in to the catalogue and scrapes loan details from the HTML
 Each account and the household have loan, overdue and due-soon counts, next return date and last successful update. Loan sensors include book details. The household calendar groups returns by date.
 
 Book details include a display name (`author`) and the original catalogue credit (`author_raw`).
+
+Each book also reports whether it can be renewed now (`renewable`, true, false or null if unknown) and the catalogue message (`renewal_status`). Renew books through the catalogue.
 
 Use `button.household_library_refresh` to refresh all cards. For one card, use `homeassistant.update_entity` on its loans sensor.
 

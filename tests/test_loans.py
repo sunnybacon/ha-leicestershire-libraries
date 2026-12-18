@@ -47,6 +47,51 @@ class Catalogue(TestCase):
         self.assertNotIn("session", record["catalogue_url"])
         self.assertIn("123", record["catalogue_url"])
 
+    def test_renewal_signals(self):
+        for flag, message, expected in [
+            ("", "", None),
+            ("", "Check at desk", None),
+            ("", "Renewable", True),
+            ("", "Not renewable today", False),
+            ("arena-renewal-true", "", True),
+            ("arena-renewal-false", "", False),
+            ("arena-renewal-true", "Not renewable", None),
+            ("arena-renewal-false", "Renewable", None),
+        ]:
+            with self.subTest(flag=flag, message=message):
+                p = table()
+                p.tr["class"] = [flag]
+                if message:
+                    cell = p.new_tag("td", attrs={"class": "arena-renewal-status"})
+                    cell.string = message
+                    p.tr.append(cell)
+                book = parse_dates(p, details=True)[0]
+                self.assertIs(book["renewable"], expected)
+                self.assertEqual(book["renewal_status"], message or None)
+
+    def test_renewal_per_loan(self):
+        p = table()
+        p.tr.append(
+            BeautifulSoup(
+                '<td class="arena-renewal-status arena-renewal-false">'
+                "<span>Not renewable</span> <span>today</span></td>",
+                "html.parser",
+            ).td
+        )
+        other = table().tr
+        other["id"] = "loan-row-id-2"
+        other["class"] = ["arena-renewal-true"]
+        p.table.append(other)
+        rows = parse_dates(p, details=True)
+        for household in (False, True):
+            for key in ("loans", "due_soon"):
+                _, attrs = reading(key, {"A": rows}, TODAY, 7, household)
+                first, second = attrs["books"]
+                self.assertIs(first["renewable"], False)
+                self.assertEqual(first["renewal_status"], "Not renewable today")
+                self.assertIs(second["renewable"], True)
+                self.assertIsNone(second["renewal_status"])
+
     def test_author_formats(self):
         for raw, expected in [
             ("Vale, Lee, artist.", "Lee Vale"),

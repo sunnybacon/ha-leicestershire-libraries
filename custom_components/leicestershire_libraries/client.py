@@ -64,6 +64,19 @@ def display_author(raw: str | None) -> str | None:
     return name or None
 
 
+def renewal_info(row):
+    """Read the loan's status without inferring eligibility from its due date."""
+    cell = row.select_one(".arena-renewal-status")
+    status = " ".join(cell.stripped_strings) if cell else ""
+    flags = set(row.get("class", ()))
+    for element in row.select(".arena-renewal-true, .arena-renewal-false"):
+        flags.update(element["class"])
+    label = status.casefold().rstrip(".")
+    negative = "arena-renewal-false" in flags or label.startswith("not renewable")
+    positive = "arena-renewal-true" in flags or label == "renewable"
+    return (positive if positive != negative else None), status or None
+
+
 def parse_dates(page, *, details=False):
     area = page.select_one(".portlet-myLoans, [id^='p_p_id_loansWicket']")
     if not area:
@@ -145,11 +158,14 @@ def parse_dates(page, *, details=False):
                     + "&p_r_p_arena_urn%3Aarena_agency_name=AUKEMLIBS"
                 )
             raw = field(".arena-record-author")
+            renewable, renewal_status = renewal_info(row)
             books.append(
                 dict(
                     title=title,
                     author=display_author(raw),
                     author_raw=raw,
+                    renewable=renewable,
+                    renewal_status=renewal_status,
                     media_type=field(".arena-record-media"),
                     branch=field(".arena-renewal-branch"),
                     record_id=record,
