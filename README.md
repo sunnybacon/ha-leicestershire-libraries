@@ -12,7 +12,9 @@ Unofficial, read-only beta for the Leicestershire library catalogue. Built with 
 
 ## What you get
 
-Each account and the household have loan, overdue and due-soon counts, next return date, last successful update and a refresh button. Loan sensors include book details. The household calendar groups returns by date.
+Each account and the household have loan, overdue and due-soon counts, next return date and last successful update. Loan sensors include book details. The household calendar groups returns by date.
+
+Use `button.household_library_refresh` to refresh all cards. From beta.3 this replaces individual refresh buttons. For one card, use `homeassistant.update_entity` on its loans sensor.
 
 Polling defaults to hourly. Due soon includes today through seven days ahead. Change both under **Configure**. Incomplete household totals show as unavailable.
 
