@@ -1,3 +1,5 @@
+<img src="custom_components/leicestershire_libraries/brand/icon.png" width="96" alt="Green fox reading a book">
+
 # Leicestershire Libraries for Home Assistant
 
 Unofficial, read-only beta for the Leicestershire library catalogue. Built with help from OpenAI Codex.
