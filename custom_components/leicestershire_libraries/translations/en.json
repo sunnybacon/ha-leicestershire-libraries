@@ -1,0 +1,68 @@
+{
+  "title": "Leicestershire Libraries",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Leicestershire Libraries",
+        "description": "Create a household, then add each library card as an account."
+      }
+    },
+    "abort": {
+      "already_configured": "The household is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Household settings",
+        "data": {
+          "days": "Due soon threshold (days)",
+          "hours": "Refresh interval (hours)"
+        }
+      }
+    }
+  },
+  "config_subentries": {
+    "account": {
+      "entry_type": "Library account",
+      "initiate_flow": {
+        "user": "Add library account",
+        "reconfigure": "Edit library account"
+      },
+      "step": {
+        "user": {
+          "title": "Add library account",
+          "description": "Choose a display name. Home Assistant stores the card number and PIN locally.",
+          "data": {
+            "name": "Account name",
+            "username": "Library card number",
+            "password": "PIN"
+          }
+        },
+        "reconfigure": {
+          "title": "Edit library account",
+          "description": "Enter the card number and PIN again to confirm the change.",
+          "data": {
+            "name": "Account name",
+            "username": "Library card number",
+            "password": "PIN"
+          }
+        }
+      },
+      "error": {
+        "invalid_auth": "Check the card number and PIN.",
+        "duplicate": "Use a different name and card for each account. Household is reserved.",
+        "cannot_connect": "Could not verify the loans page. Try again later."
+      },
+      "abort": {
+        "reconfigure_successful": "Account updated."
+      }
+    }
+  },
+  "issues": {
+    "login": {
+      "title": "Check the library sign-in for {name}",
+      "description": "Open Leicestershire Libraries in Devices & services and reconfigure {name} with the correct library card and PIN. Polling for this card has stopped."
+    }
+  }
+}
