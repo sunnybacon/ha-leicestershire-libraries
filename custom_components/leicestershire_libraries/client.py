@@ -26,6 +26,44 @@ class Unavailable(Exception):
     pass
 
 
+def display_author(raw: str | None) -> str | None:
+    """Format a single inverted catalogue credit, keeping ambiguous credits intact."""
+    if not raw:
+        return None
+    name = re.sub(r"^(?:author|by|creator|artist)\s*:\s*", "", raw.strip(), flags=re.I)
+    if re.search(r"[;&/]|\s+and\s+", name, re.I):
+        return name
+    # A role can follow a date without a comma, e.g. "1980- author."
+    name = re.sub(
+        r"(?:,\s*|(?<=[\d–—-])\s+)(?:author|artist|illustrator|editor|translator|writer|creator)\.?$",
+        "",
+        name,
+        flags=re.I,
+    )
+    name = re.sub(r",\s*(?:\d{4}\s*[-–—]\s*(?:\d{4})?|[-–—]\s*\d{4})\.?$", "", name)
+    name = re.sub(r"(?<=[^\W\d_][^\W\d_])\.$", "", name).strip()
+    if name.count(",") == 1 and not re.search(r"[\d()]", name):
+        family, given = (part.strip() for part in name.split(","))
+        if (
+            family
+            and given
+            and given.casefold().rstrip(".")
+            not in {
+                "jr",
+                "sr",
+                "ltd",
+                "inc",
+                "llc",
+                "ii",
+                "iii",
+                "iv",
+                "the",
+            }
+        ):
+            return f"{given} {family}"
+    return name or None
+
+
 def parse_dates(page, *, details=False):
     area = page.select_one(".portlet-myLoans, [id^='p_p_id_loansWicket']")
     if not area:
@@ -106,16 +144,12 @@ def parse_dates(page, *, details=False):
                     + quote(record)
                     + "&p_r_p_arena_urn%3Aarena_agency_name=AUKEMLIBS"
                 )
-            author = field(".arena-record-author")
-            if author:
-                author = (
-                    re.sub(r"^(?:author|by|creator)\s*:\s*", "", author, flags=re.IGNORECASE)
-                    or None
-                )
+            raw = field(".arena-record-author")
             books.append(
                 dict(
                     title=title,
-                    author=author,
+                    author=display_author(raw),
+                    author_raw=raw,
                     media_type=field(".arena-record-media"),
                     branch=field(".arena-renewal-branch"),
                     record_id=record,

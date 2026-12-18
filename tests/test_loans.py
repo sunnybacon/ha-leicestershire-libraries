@@ -11,7 +11,7 @@ from bs4 import BeautifulSoup
 sys.path.append(
     str(Path(__file__).resolve().parents[1] / "custom_components" / "leicestershire_libraries")
 )
-from client import Client, InvalidLogin, Unavailable, parse_dates
+from client import Client, InvalidLogin, Unavailable, display_author, parse_dates
 from model import grouped, reading
 
 TODAY = date(2030, 12, 28)
@@ -43,8 +43,38 @@ class Catalogue(TestCase):
         self.assertEqual(record["title"], "Example")
         self.assertEqual(record["due_date"], TODAY)
         self.assertIsNone(record["author"])
+        self.assertIsNone(record["author_raw"])
         self.assertNotIn("session", record["catalogue_url"])
         self.assertIn("123", record["catalogue_url"])
+
+    def test_author_formats(self):
+        for raw, expected in [
+            ("Vale, Lee, artist.", "Lee Vale"),
+            ("Hill, Beth, author.", "Beth Hill"),
+            ("Author: Lake, Fern.", "Fern Lake"),
+            ("North, Jane, 1980- author.", "Jane North"),
+            ("West, Sam, 1910–1999, illustrator.", "Sam West"),
+            ("O’Neil, A. B.", "A. B. O’Neil"),
+            ("Jean-Luc River", "Jean-Luc River"),
+            ("A Studio, Ltd.", "A Studio, Ltd"),
+            ("North, A.; South, B.", "North, A.; South, B."),
+            ("", None),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(display_author(raw), expected)
+
+    def test_author_in_account_and_household(self):
+        p = table()
+        raw = "Vale, Lee, 1980- author."
+        author = p.new_tag("span", attrs={"class": "arena-record-author"})
+        author.string = raw
+        p.td.append(author)
+        rows = parse_dates(p, details=True)
+        for household in (False, True):
+            _, attrs = reading("loans", {"A": rows}, TODAY, 7, household)
+            book = attrs["books"][0]
+            self.assertEqual(book["author"], "Lee Vale")
+            self.assertEqual(book["author_raw"], raw)
 
     def test_empty(self):
         p = page("<h2>My loans</h2>No loans available")
