@@ -4,6 +4,8 @@
 
 Unofficial, read-only beta for the Leicestershire library catalogue. Built with help from OpenAI Codex.
 
+The integration signs in to the catalogue and scrapes loan details from the HTML of your account pages. It doesn’t use a library API, so changes to the website may interrupt updates.
+
 ## Setup
 
 1. Add `https://github.com/sunnybacon/ha-leicestershire-libraries` to Marketplace as a custom integration repository. Enable prereleases, download and restart Home Assistant.
@@ -22,4 +24,4 @@ Polling defaults to hourly. Due soon includes today through seven days ahead. Ch
 
 ## Privacy
 
-Home Assistant stores credentials in local configuration. Protect that directory and backups. Book details are visible in entity attributes and calendar events. The integration reads the catalogue website, so layout changes can interrupt updates.
+Home Assistant stores credentials in local configuration. Protect that directory and backups. Book details are visible in entity attributes and calendar events.
