@@ -67,6 +67,95 @@ class Runtime(IsolatedAsyncioTestCase):
         self.lib.accounts["Alpha"].client.fetch.assert_called_once()
         self.lib.accounts["Beta"].client.fetch.assert_called_once()
 
+    def loans_page(self, records):
+        from bs4 import BeautifulSoup
+
+        rows = []
+        for rid, days, price in records:
+            due = self.lib.today + timedelta(days=days)
+            rows.append(f"""<tr id="loan-row-id-{rid}" class="arena-renewal-true">
+            <td class="arena-renewal-loan"><span class="arena-record-title">Book {rid}</span>
+            <span class="arena-record-id">{rid}</span></td>
+            <td class="arena-renewal-status">Remaining renewals 3 Renewal charge £{price}</td>
+            <td class="arena-renewal-date">{due.isoformat()}</td></tr>""")
+        return BeautifulSoup(
+            '<div class="portlet-myLoans"><table class="arena-renewal-table">'
+            + "".join(rows)
+            + "</table></div>",
+            "html.parser",
+        )
+
+    async def test_action_registration(self):
+        from homeassistant.config_entries import ConfigEntryState
+
+        from custom_components.leicestershire_libraries import async_setup
+
+        self.entry.state = ConfigEntryState.LOADED
+        self.hass.config_entries.async_entries.return_value = [self.entry]
+        await async_setup(self.hass, {})
+        calls = self.hass.services.async_register.call_args_list
+        self.assertEqual(
+            {c.args[1] for c in calls}, {"renew_book", "renew_account", "renew_household"}
+        )
+        for a in self.lib.accounts.values():
+            a.client.overview = Mock(return_value=self.loans_page([("a", 8, "0.00")]))
+            a.client.renew_one = Mock()
+        call = next(c for c in calls if c.args[1] == "renew_household")
+        payload = call.kwargs["schema"]({"days_remaining": 1})
+        result = await call.args[2](SimpleNamespace(data=payload, return_response=True))
+        self.assertEqual(result["results"], [])
+        for a in self.lib.accounts.values():
+            a.client.renew_one.assert_not_called()
+
+    async def test_exact_day_and_fee(self):
+        from custom_components.leicestershire_libraries.services import renew
+
+        c = self.lib.accounts["Alpha"].client
+        records = [("a", 1, "0.00"), ("b", 1, "1.00"), ("c", 2, "0.00"), ("d", -1, "0.00")]
+        c.overview = Mock(return_value=self.loans_page(records))
+        c.renew_one = Mock(return_value=self.loans_page(records[1:] + [("a", 21, "0.00")]))
+        result = await renew(self.lib, {"account": "Alpha", "days_remaining": 1})
+        self.assertEqual(result["renewed"], 1)
+        self.assertTrue(result["needs_checking"])
+        self.assertEqual(
+            [b["reason"] for b in result["results"]], ["date_extended", "charge_applies"]
+        )
+        c.renew_one.assert_called_once_with(c.overview.return_value, 0)
+
+    async def test_recheck_reordered_batch(self):
+        from custom_components.leicestershire_libraries.services import renew
+
+        c = self.lib.accounts["Alpha"].client
+        c.overview = Mock(
+            return_value=self.loans_page([("a", 1, "0.00"), ("b", 1, "0.00"), ("c", 2, "0.00")])
+        )
+        second = self.loans_page([("b", 1, "0.00"), ("c", 2, "2.50"), ("a", 21, "0.00")])
+        c.renew_one = Mock(
+            side_effect=[
+                second,
+                self.loans_page([("a", 21, "0.00"), ("b", 21, "0.00"), ("c", 2, "2.50")]),
+            ]
+        )
+        result = await renew(self.lib, {"account": "Alpha"})
+        self.assertEqual(result["renewed"], 2)
+        self.assertEqual(result["results"][-1]["reason"], "charge_applies")
+        c.renew_one.assert_called_with(second, 0)
+
+    async def test_no_retry_after_unchanged_date(self):
+        from custom_components.leicestershire_libraries.services import renew
+
+        c = self.lib.accounts["Alpha"].client
+        c.overview = Mock(return_value=self.loans_page([("a", 1, "0.00")]))
+        c.renew_one = Mock(return_value=c.overview.return_value)
+        data = {"account": "Alpha", "record_id": "a", "due_date": self.lib.today.isoformat()}
+        self.assertTrue((await renew(self.lib, data))["needs_checking"])
+        c.renew_one.assert_not_called()
+        data["due_date"] = (self.lib.today + timedelta(days=1)).isoformat()
+        for _ in range(2):
+            self.assertTrue((await renew(self.lib, data))["needs_checking"])
+        c.renew_one.assert_called_once()
+        self.assertEqual(self.lib.accounts["Alpha"].items[0]["renewal_decision"], "needs_checking")
+
     async def test_single_account_update(self):
         await self.entities["sensor.alpha_library_loans"].async_update()
         self.lib.accounts["Alpha"].client.fetch.assert_called_once()

@@ -1,4 +1,4 @@
-"""Read-only Leicestershire Libraries."""
+"""Leicestershire Libraries."""
 
 import asyncio
 from datetime import timedelta
@@ -10,6 +10,7 @@ from homeassistant.util import dt as dt
 
 from .client import Client, InvalidLogin
 from .model import UK
+from .services import register_actions
 
 DOMAIN = "leicestershire_libraries"
 PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.CALENDAR]
@@ -26,6 +27,21 @@ class Account:
         self.failures = 0
         self.attempt = None
         self.busy = False
+        self.uncertain = set()
+
+    def store(self, items):
+        """Keep ambiguous submissions flagged while the same loan remains due."""
+        if self.uncertain:
+            self.uncertain.intersection_update((b["record_id"], b["due_date"]) for b in items)
+            for book in items:
+                if (book["record_id"], book["due_date"]) in self.uncertain:
+                    book.update(
+                        renewal_decision="needs_checking", renewal_reason="unverified_attempt"
+                    )
+        self.items = items
+        self.ok = True
+        self.failures = 0
+        self.updated = dt.utcnow()
 
 
 class Library:
@@ -98,10 +114,7 @@ class Library:
                         a.ok = False
                         a.failures += 1
                     else:
-                        a.items = items
-                        a.ok = True
-                        a.failures = 0
-                        a.updated = dt.utcnow()
+                        a.store(items)
                         if not self.closed:
                             ir.async_delete_issue(self.hass, DOMAIN, "login_" + sid)
                     self.notify()
@@ -119,6 +132,11 @@ async def changed(hass, entry):
         await hass.config_entries.async_reload(entry.entry_id)
     else:
         lib.notify()
+
+
+async def async_setup(hass, config):
+    register_actions(hass, DOMAIN)
+    return True
 
 
 async def async_setup_entry(hass, entry):

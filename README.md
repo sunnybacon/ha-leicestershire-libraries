@@ -2,7 +2,7 @@
 
 # Leicestershire Libraries for Home Assistant
 
-Unofficial, read-only integration for the Leicestershire library catalogue. Built with help from OpenAI Codex.
+Unofficial Home Assistant integration for Leicestershire library loans and renewals. Built with help from OpenAI Codex.
 
 The integration signs in to the catalogue and scrapes loan details from the HTML of your account pages. It doesn’t use a library API, so changes to the website may interrupt updates.
 
@@ -18,11 +18,20 @@ Each account and the household have loan, overdue and due-soon counts, next retu
 
 Book details include a display name (`author`) and the original catalogue credit (`author_raw`).
 
-Each book also reports whether it can be renewed now (`renewable`, true, false or null if unknown) and the catalogue message (`renewal_status`). Renew books through the catalogue.
+Each book includes `renewable`, `renewal_status`, `renewals_remaining` and `renewal_charge` (GBP). Unknown values are null. Use `renewal_decision` (`renewable`, `temporary`, `must_return` or `needs_checking`) and `renewal_reason` for reminders.
 
 Use `button.household_library_refresh` to refresh all cards. For one card, use `homeassistant.update_entity` on its loans sensor.
 
 Polling defaults to hourly. Due soon includes today through seven days ahead. Change both under **Configure**. Incomplete household totals show as unavailable.
+
+## Renewals
+
+Polling never renews books. Calling these actions submits **real renewals** for eligible, confirmed free loans within the due-soon window. Renewing early can cost borrowing time.
+
+- `leicestershire_libraries.renew_book` takes the account display name (`account`), `record_id` and current `due_date` (YYYY-MM-DD).
+- `leicestershire_libraries.renew_account` takes `account`. `leicestershire_libraries.renew_household` covers all cards.
+
+Both bulk actions accept `days_remaining`. Set it to `1` for tomorrow only. Omit it for the whole window. Capture the response for per-book `results`, the `renewed` count and a `needs_checking` flag. Check uncertain results in the catalogue before trying again.
 
 ## Privacy
 

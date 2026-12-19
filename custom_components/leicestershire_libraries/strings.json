@@ -64,5 +64,49 @@
       "title": "Check the library sign-in for {name}",
       "description": "Open Leicestershire Libraries in Devices & services and reconfigure {name} with the correct library card and PIN. Polling for this card has stopped."
     }
+  },
+  "services": {
+    "renew_book": {
+      "name": "Renew a book",
+      "description": "Renew one eligible free loan within the due-soon window.",
+      "fields": {
+        "account": {
+          "name": "Account",
+          "description": "Exact display name of the library account."
+        },
+        "record_id": {
+          "name": "Record ID",
+          "description": "Record ID from the selected loan."
+        },
+        "due_date": {
+          "name": "Current return date",
+          "description": "The book must still be due on this date."
+        }
+      }
+    },
+    "renew_account": {
+      "name": "Renew an account’s books",
+      "description": "Renew eligible free loans in the due-soon window for one account.",
+      "fields": {
+        "account": {
+          "name": "Account",
+          "description": "Exact display name of the library account."
+        },
+        "days_remaining": {
+          "name": "Exact days remaining",
+          "description": "Use 1 for tomorrow or 0 for today. Leave blank to include the whole due-soon window."
+        }
+      }
+    },
+    "renew_household": {
+      "name": "Renew household books",
+      "description": "Renew eligible free loans in the due-soon window across all accounts.",
+      "fields": {
+        "days_remaining": {
+          "name": "Exact days remaining",
+          "description": "Use 1 for tomorrow or 0 for today. Leave blank to include the whole due-soon window."
+        }
+      }
+    }
   }
 }

@@ -11,7 +11,16 @@ from bs4 import BeautifulSoup
 sys.path.append(
     str(Path(__file__).resolve().parents[1] / "custom_components" / "leicestershire_libraries")
 )
-from client import Client, InvalidLogin, Unavailable, display_author, parse_dates
+from client import (
+    ACCOUNT,
+    Client,
+    InvalidLogin,
+    Unavailable,
+    display_author,
+    parse_dates,
+    renewal_terms,
+    renewal_url,
+)
 from model import grouped, reading
 
 TODAY = date(2030, 12, 28)
@@ -38,6 +47,61 @@ def item(offset, title="Example"):
 
 
 class Catalogue(TestCase):
+    def test_decisions(self):
+        for flag, msg, expected in [
+            ("true", "Remaining renewals 5 Renewal charge £0.00", ("renewable", "free")),
+            (
+                "true",
+                "Remaining renewals 5 Renewal charge £1.00",
+                ("needs_checking", "charge_applies"),
+            ),
+            ("true", "Remaining renewals 5", ("needs_checking", "missing_terms")),
+            ("false", "Not renewable Renewed today", ("temporary", "renewed_today")),
+            ("false", "Not renewable Loaned today", ("temporary", "loaned_today")),
+            ("false", "Not renewable Reserved by another borrower", ("must_return", "reserved")),
+            ("false", "Remaining renewals 0", ("must_return", "limit_reached")),
+            (
+                "true",
+                "Remaining renewals 0 Renewal charge £0.00",
+                ("needs_checking", "conflicting_status"),
+            ),
+            ("false", "Not renewable", ("needs_checking", "unconfirmed_restriction")),
+        ]:
+            with self.subTest(msg=msg):
+                p = table()
+                p.tr["class"] = ["arena-renewal-" + flag]
+                cell = p.new_tag("td", attrs={"class": "arena-renewal-status"})
+                cell.string = msg
+                p.tr.append(cell)
+                b = parse_dates(p, details=True)[0]
+                self.assertEqual((b["renewal_decision"], b["renewal_reason"]), expected)
+
+    def test_only_individual_link(self):
+        p = table()
+        button = p.new_tag("input", attrs={"type": "submit", "value": "Renew"})
+        p.tr.append(button)
+        path = "?wicket%3Ainterface=loansCheckboxGroup%3A0%3ArenewLoan"
+        for bad in (
+            "https://example.org/" + path,
+            path.replace("renewLoan", "renewAll"),
+            "/invalid" + path,
+        ):
+            button["onclick"] = f"window.location.href='{bad}'; return false;"
+            with self.assertRaises(Unavailable):
+                renewal_url(p, 0)
+        button["onclick"] = f"window.location.href='{path}'; return false;"
+        self.assertEqual(renewal_url(p, 0), ACCOUNT + path)
+        client = Client("example", "example")
+        client.request = Mock(side_effect=[TimeoutError(), p])
+        self.assertIs(client.renew_one(p, 0), p)
+        self.assertEqual(client.request.call_count, 2)
+        client.request.assert_called_with(ACCOUNT)
+        other = table().tr
+        other.append(BeautifulSoup(str(button), "html.parser").input)
+        p.table.append(other)
+        with self.assertRaises(Unavailable):
+            renewal_url(p, 0)
+
     def test_record(self):
         record = parse_dates(table(), details=True)[0]
         self.assertEqual(record["title"], "Example")
@@ -69,6 +133,22 @@ class Catalogue(TestCase):
                 self.assertIs(book["renewable"], expected)
                 self.assertEqual(book["renewal_status"], message or None)
 
+    def test_renewal_terms(self):
+        for message, expected in [
+            (None, (None, None)),
+            ("Not renewable Renewed today", (None, None)),
+            ("Remaining renewals 5 Renewal charge                £0.00", (5, 0.0)),
+            ("Renewal charge: £1.25 Remaining renewals: 0", (0, 1.25)),
+            ("Remaining renewals 4", (4, None)),
+            ("Renewal charge £\xa00.50", (None, 0.50)),
+            ("Remaining renewals 1 Renewal charge unavailable", (1, None)),
+            ("Renewal charge £0.001", (None, None)),
+            ("Renewal charge £0.00 Renewal charge £2.00", (None, None)),
+            ("Remaining renewals 3 Remaining renewals 2", (None, None)),
+        ]:
+            with self.subTest(message=message):
+                self.assertEqual(renewal_terms(message), expected)
+
     def test_renewal_per_loan(self):
         p = table()
         p.tr.append(
@@ -81,6 +161,13 @@ class Catalogue(TestCase):
         other = table().tr
         other["id"] = "loan-row-id-2"
         other["class"] = ["arena-renewal-true"]
+        other.append(
+            BeautifulSoup(
+                '<td class="arena-renewal-status"><span>Remaining renewals 4</span>'
+                '<span class="arena-renewal-status-charge">Renewal charge £0.00</span></td>',
+                "html.parser",
+            ).td
+        )
         p.table.append(other)
         rows = parse_dates(p, details=True)
         for household in (False, True):
@@ -90,7 +177,13 @@ class Catalogue(TestCase):
                 self.assertIs(first["renewable"], False)
                 self.assertEqual(first["renewal_status"], "Not renewable today")
                 self.assertIs(second["renewable"], True)
-                self.assertIsNone(second["renewal_status"])
+                self.assertIsNone(first["renewals_remaining"])
+                self.assertIsNone(first["renewal_charge"])
+                self.assertEqual(
+                    second["renewal_status"], "Remaining renewals 4 Renewal charge £0.00"
+                )
+                self.assertEqual(second["renewals_remaining"], 4)
+                self.assertEqual(second["renewal_charge"], 0.0)
 
     def test_author_formats(self):
         for raw, expected in [

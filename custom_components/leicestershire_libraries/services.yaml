@@ -1,0 +1,38 @@
+renew_book:
+  fields:
+    account:
+      required: true
+      selector:
+        text:
+    record_id:
+      required: true
+      selector:
+        text:
+    due_date:
+      required: true
+      selector:
+        date:
+
+renew_account:
+  fields:
+    account:
+      required: true
+      selector:
+        text:
+    days_remaining:
+      selector:
+        number:
+          min: 0
+          max: 21
+          step: 1
+          mode: box
+
+renew_household:
+  fields:
+    days_remaining:
+      selector:
+        number:
+          min: 0
+          max: 21
+          step: 1
+          mode: box
