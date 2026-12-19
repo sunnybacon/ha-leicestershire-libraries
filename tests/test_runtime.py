@@ -1,7 +1,7 @@
 """Exercise the integration against Home Assistant using in-memory accounts."""
 
 import importlib.util
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase, skipUnless
 from unittest.mock import AsyncMock, Mock, patch
@@ -53,6 +53,72 @@ class Runtime(IsolatedAsyncioTestCase):
         self.enterContext(
             patch("custom_components.leicestershire_libraries.asyncio.sleep", new=AsyncMock())
         )
+
+    async def test_options_and_upgrade(self):
+        from unittest.mock import PropertyMock
+
+        from custom_components.leicestershire_libraries import async_setup_entry, config_flow
+
+        self.entry.options = {"hours": 5, "days": 4}
+        self.entry.async_on_unload = Mock()
+        self.entry.add_update_listener = Mock()
+        self.entry.async_create_background_task = Mock(
+            side_effect=lambda hass, coro, name: coro.close()
+        )
+        self.hass.config_entries.async_forward_entry_setups = AsyncMock()
+        with patch(
+            "custom_components.leicestershire_libraries.async_track_utc_time_change"
+        ) as track:
+            await async_setup_entry(self.hass, self.entry)
+            self.hass.config_entries.async_update_entry.assert_called_once_with(
+                self.entry, options={"hours": 6, "days": 4}
+            )
+            track.assert_called_once_with(
+                self.hass, self.entry.runtime_data.tick, minute=0, second=0
+            )
+        self.entry.options["hours"] = 6
+        with patch.object(
+            config_flow.Settings, "config_entry", new_callable=PropertyMock, return_value=self.entry
+        ):
+            flow = config_flow.Settings()
+            flow.async_show_form = Mock(side_effect=lambda **kw: kw)
+            flow.async_create_entry = Mock(side_effect=lambda **kw: kw)
+            schema = (await flow.async_step_init())["data_schema"]
+            self.assertEqual(schema({}), {"hours": "6", "days": 4})
+            saved = await flow.async_step_init(schema({"hours": "12", "days": 4}))
+            self.assertEqual(saved["data"], {"hours": 12, "days": 4})
+
+    async def test_clock_ignores_manual_refresh_and_renewal_checks(self):
+        self.entry.options["hours"] = 2
+        a = self.lib.accounts["Alpha"]
+        with patch("custom_components.leicestershire_libraries.dt.utcnow") as now:
+            now.return_value = datetime(2027, 1, 2, 6, 37, tzinfo=UTC)
+            await self.lib.refresh(None)
+            now.return_value = now.return_value.replace(hour=7, minute=0)
+            await self.lib.tick(now.return_value)
+            a.client.fetch.assert_called_once()
+            now.return_value = now.return_value.replace(hour=8)
+            a.attempt = now.return_value
+            await self.lib.tick(now.return_value)
+            self.assertEqual(a.client.fetch.call_count, 2)
+            await self.lib.refresh(None)
+            self.assertEqual(a.client.fetch.call_count, 2)
+
+    async def test_hourly_startup_and_backoff(self):
+        a = self.lib.accounts["Alpha"]
+        with patch("custom_components.leicestershire_libraries.dt.utcnow") as now:
+            now.return_value = datetime(2027, 1, 2, 6, 59, 55, tzinfo=UTC)
+            await self.lib.refresh(None, scheduled=True)
+            a.client.fetch.side_effect = TimeoutError()
+            now.return_value = now.return_value.replace(hour=7, minute=0, second=0)
+            await self.lib.tick(now.return_value)
+            self.assertEqual(a.client.fetch.call_count, 2)
+            now.return_value = now.return_value.replace(hour=8)
+            await self.lib.tick(now.return_value)
+            self.assertEqual(a.client.fetch.call_count, 2)
+            now.return_value = now.return_value.replace(hour=9)
+            await self.lib.tick(now.return_value)
+            self.assertEqual(a.client.fetch.call_count, 3)
 
     async def test_update(self):
         await self.entities["button.household_library_refresh"].async_press()

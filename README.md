@@ -22,7 +22,9 @@ Each book includes `renewable`, `renewal_status`, `renewals_remaining` and `rene
 
 Use `button.household_library_refresh` to refresh all cards. For one card, use `homeassistant.update_entity` on its loans sensor.
 
-Polling defaults to hourly. Due soon includes today through seven days ahead. Change both under **Configure**. Incomplete household totals show as unavailable.
+Refreshes run at startup and on the hour, counting from UK midnight. Choose 1 (default), 2, 3, 4, 6, 8, 12 or 24 hours under **Configure**. Manual refreshes never shift the schedule. Older intervals round up on upgrade.
+
+Due soon includes today through seven days ahead by default. Incomplete household totals show as unavailable.
 
 ## Renewals
 

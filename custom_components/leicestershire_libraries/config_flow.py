@@ -8,6 +8,7 @@ from homeassistant.util import slugify
 
 from . import DOMAIN
 from .client import Client, InvalidLogin
+from .model import POLL_HOURS, poll_hours
 
 MASK = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
 
@@ -33,14 +34,21 @@ class LibraryFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class Settings(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            return self.async_create_entry(
+                title="", data={**user_input, "hours": poll_hours(user_input["hours"])}
+            )
         current = self.config_entry.options
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
                 {
-                    vol.Required("hours", default=current.get("hours", 1)): vol.All(
-                        vol.Coerce(int), vol.Range(min=1, max=24)
+                    vol.Required(
+                        "hours", default=str(current.get("hours", 1))
+                    ): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=[str(h) for h in POLL_HOURS],
+                            mode=selector.SelectSelectorMode.DROPDOWN,
+                        )
                     ),
                     vol.Required("days", default=current.get("days", 7)): vol.All(
                         vol.Coerce(int), vol.Range(min=1, max=21)

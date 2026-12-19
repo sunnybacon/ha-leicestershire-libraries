@@ -6,6 +6,18 @@ from zoneinfo import ZoneInfo
 
 UK = ZoneInfo("Europe/London")
 DAY = timedelta(days=1)
+POLL_HOURS = (1, 2, 3, 4, 6, 8, 12, 24)
+
+
+def poll_hours(value):
+    """Round legacy intervals up so upgrades never increase polling frequency."""
+    return next(hours for hours in POLL_HOURS if hours >= int(value))
+
+
+def scheduled_hour(now, hours):
+    """The UTC hour callback also covers both occurrences of 01:00 in autumn."""
+    local = now.astimezone(UK)
+    return local.minute == 0 and local.hour % hours == 0
 
 
 def books(accounts, today):

@@ -1,7 +1,7 @@
 """Synthetic catalogue pages only."""
 
 import sys
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import Mock
@@ -21,7 +21,7 @@ from client import (
     renewal_terms,
     renewal_url,
 )
-from model import grouped, reading
+from model import POLL_HOURS, grouped, poll_hours, reading, scheduled_hour
 
 TODAY = date(2030, 12, 28)
 
@@ -44,6 +44,31 @@ def table(value="28/12/30"):
 
 def item(offset, title="Example"):
     return dict(due_date=TODAY + timedelta(days=offset), title=title)
+
+
+class Schedule(TestCase):
+    def test_legacy_options_round_up(self):
+        for value in range(1, 25):
+            expected = min(h for h in POLL_HOURS if h >= value)
+            self.assertEqual(poll_hours(value), expected)
+            self.assertEqual(poll_hours(str(value)), expected)
+
+    def test_midnight_alignment_in_winter_and_summer(self):
+        for month, offset in ((1, 0), (7, 1)):
+            for hours in POLL_HOURS:
+                start = datetime(2027, month, 2, tzinfo=UTC) - timedelta(hours=offset)
+                slots = [
+                    i for i in range(1440) if scheduled_hour(start + timedelta(minutes=i), hours)
+                ]
+                self.assertEqual(slots, list(range(0, 1440, 60 * hours)))
+
+    def test_clock_changes(self):
+        for month, day, length in ((3, 28, 23), (10, 31, 25)):
+            start = datetime(2027, month, day, tzinfo=UTC) - timedelta(hours=int(month == 10))
+            times = [start + timedelta(hours=h) for h in range(length)]
+            self.assertEqual(sum(scheduled_hour(t, 1) for t in times), length)
+            self.assertEqual(sum(scheduled_hour(t, 2) for t in times), 12)
+            self.assertEqual(sum(scheduled_hour(t, 24) for t in times), 1)
 
 
 class Catalogue(TestCase):

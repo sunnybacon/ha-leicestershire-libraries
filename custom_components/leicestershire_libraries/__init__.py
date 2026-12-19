@@ -1,15 +1,14 @@
 """Leicestershire Libraries."""
 
 import asyncio
-from datetime import timedelta
 
 from homeassistant.const import Platform
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_track_utc_time_change
 from homeassistant.util import dt as dt
 
 from .client import Client, InvalidLogin
-from .model import UK
+from .model import UK, poll_hours, scheduled_hour
 from .services import register_actions
 
 DOMAIN = "leicestershire_libraries"
@@ -75,19 +74,23 @@ class Library:
         if today != self.today:
             self.today = today
             self.notify()
-        await self.refresh(None, scheduled=True)
+        if scheduled_hour(now, self.entry.options.get("hours", 1)):
+            await self.refresh(None, scheduled=True)
 
     async def refresh(self, key, scheduled=False):
         for sid, a in self.selected(key).items():
             if self.closed or a.blocked or a.busy:
                 continue
-            wait = self.entry.options.get("hours", 1) * 3600
-            if a.failures:
-                wait = max(wait, min(86400, wait * 2 ** min(5, a.failures)))
-            if a.attempt and (dt.utcnow() - a.attempt).total_seconds() < (
-                wait if scheduled else 30
-            ):
-                continue
+            if a.attempt:
+                elapsed = (dt.utcnow() - a.attempt).total_seconds()
+                if not scheduled and elapsed < 30:
+                    continue
+                if scheduled and a.failures:
+                    # Allow for callback jitter and staggering the second account.
+                    hours = self.entry.options.get("hours", 1)
+                    delay = min(24, hours * 2 ** min(5, a.failures))
+                    if elapsed < delay * 3600 - 30:
+                        continue
             a.busy = True
             try:
                 async with self.lock:
@@ -140,10 +143,13 @@ async def async_setup(hass, config):
 
 
 async def async_setup_entry(hass, entry):
+    hours = poll_hours(entry.options.get("hours", 1))
+    if entry.options.get("hours", 1) != hours:
+        hass.config_entries.async_update_entry(entry, options={**entry.options, "hours": hours})
     lib = entry.runtime_data = Library(hass, entry)
     entry.async_on_unload(entry.add_update_listener(changed))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(async_track_time_interval(hass, lib.tick, timedelta(minutes=1)))
+    entry.async_on_unload(async_track_utc_time_change(hass, lib.tick, minute=0, second=0))
     entry.async_create_background_task(
         hass, lib.refresh(None, scheduled=True), "library_initial_read"
     )
