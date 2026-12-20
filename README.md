@@ -4,6 +4,8 @@
 
 Unofficial Home Assistant integration for Leicestershire library loans and renewals. Built with help from OpenAI Codex.
 
+[Changelog](CHANGELOG.md) · [Releases](https://github.com/sunnybacon/ha-leicestershire-libraries/releases)
+
 The integration signs in to the catalogue and scrapes loan details from the HTML of your account pages. It doesn’t use a library API, so changes to the website may interrupt updates.
 
 ## Setup

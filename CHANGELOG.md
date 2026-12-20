@@ -1,0 +1,31 @@
+# Changes
+
+## 0.3.1 — 2026-12-19
+
+- Align scheduled refreshes to UK clock hours. Manual refreshes and renewal checks no longer shift the schedule.
+- Offer eight polling intervals from 1 to 24 hours. Older unsupported intervals round up on upgrade.
+
+## 0.3.0 — 2026-12-19
+
+- Add actions to renew eligible free loans by book, account or household and verify the new due dates.
+- Show remaining renewals, charges and reasons a book needs returning or checking.
+
+## 0.2.0 — 2026-12-18
+
+- Show renewal eligibility and the catalogue’s status message for each book.
+
+## 0.1.0-beta.4 — 2026-12-18
+
+- Format author names for display and keep the original catalogue credit in `author_raw`.
+
+## 0.1.0-beta.3 — 2026-12-18
+
+- Replace individual refresh buttons with one household refresh button.
+
+## 0.1.0-beta.2 — 2026-12-18
+
+- Add an original fox and book icon.
+
+## 0.1.0-beta.1 — 2026-12-18
+
+- Add multiple library cards, account and household loan sensors, and a returns calendar grouped by due date.
