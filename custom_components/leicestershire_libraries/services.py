@@ -66,13 +66,12 @@ async def process(lib, account, data, results):
     try:
         page = await execute(client.overview)
         books = snapshot(page, account)
-    except InvalidLogin:
-        account.ok = False
-        account.blocked = True
+    except InvalidLogin as error:
+        account.failed(error)
         results.append(record(account, reason="sign_in_required"))
         return
-    except Exception:
-        account.ok = False
+    except Exception as error:
+        account.failed(error)
         results.append(record(account, reason="refresh_failed"))
         return
 
@@ -128,9 +127,9 @@ async def process(lib, account, data, results):
         try:
             page = await execute(partial(client.renew_one, page, index))
             books = snapshot(page, account)
-        except Exception:
+        except Exception as error:
             # A lost response is not proof of a failed transaction. Stop this batch.
-            account.ok = False
+            account.failed(error)
             results.append(record(account, target, reason="unverified_attempt"))
             results.extend(
                 record(account, b, reason="batch_stopped") for b in targets[position + 1 :]

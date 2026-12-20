@@ -1,5 +1,10 @@
 # Changes
 
+## 0.3.2 — 2026-12-20
+
+- Retry temporary failures at the next scheduled refresh. Keep the sign-in block and 30-second manual refresh cooldown.
+- Add anonymous refresh diagnostics and retain the last failure time and reason after recovery.
+
 ## 0.3.1 — 2026-12-19
 
 - Align scheduled refreshes to UK clock hours. Manual refreshes and renewal checks no longer shift the schedule.

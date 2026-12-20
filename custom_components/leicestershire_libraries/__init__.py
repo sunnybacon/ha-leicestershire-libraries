@@ -7,7 +7,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_utc_time_change
 from homeassistant.util import dt as dt
 
-from .client import Client, InvalidLogin
+from .client import Client, InvalidLogin, failure_reason
 from .model import UK, poll_hours, scheduled_hour
 from .services import register_actions
 
@@ -24,9 +24,20 @@ class Account:
         self.ok = False
         self.blocked = False
         self.failures = 0
+        self.last_failure = None
+        self.last_failure_reason = None
         self.attempt = None
         self.busy = False
         self.uncertain = set()
+
+    def failed(self, error):
+        """Retain the last failure across recovery, without keeping the exception."""
+        self.ok = False
+        self.failures += 1
+        self.last_failure = dt.utcnow()
+        self.last_failure_reason = failure_reason(error)
+        if isinstance(error, InvalidLogin):
+            self.blocked = True
 
     def store(self, items):
         """Keep ambiguous submissions flagged while the same loan remains due."""
@@ -81,16 +92,8 @@ class Library:
         for sid, a in self.selected(key).items():
             if self.closed or a.blocked or a.busy:
                 continue
-            if a.attempt:
-                elapsed = (dt.utcnow() - a.attempt).total_seconds()
-                if not scheduled and elapsed < 30:
-                    continue
-                if scheduled and a.failures:
-                    # Allow for callback jitter and staggering the second account.
-                    hours = self.entry.options.get("hours", 1)
-                    delay = min(24, hours * 2 ** min(5, a.failures))
-                    if elapsed < delay * 3600 - 30:
-                        continue
+            if not scheduled and a.attempt and (dt.utcnow() - a.attempt).total_seconds() < 30:
+                continue
             a.busy = True
             try:
                 async with self.lock:
@@ -99,10 +102,9 @@ class Library:
                     a.attempt = dt.utcnow()
                     try:
                         items = await self.hass.async_add_executor_job(a.client.fetch)
-                    except InvalidLogin:
-                        a.ok = False
-                        a.blocked = True
-                        if not self.closed:
+                    except Exception as error:
+                        a.failed(error)
+                        if a.blocked and not self.closed:
                             ir.async_create_issue(
                                 self.hass,
                                 DOMAIN,
@@ -112,10 +114,6 @@ class Library:
                                 translation_key="login",
                                 translation_placeholders={"name": a.name},
                             )
-                    except Exception:
-                        # Never propagate catalogue responses, URLs or credentials into logs.
-                        a.ok = False
-                        a.failures += 1
                     else:
                         a.store(items)
                         if not self.closed:

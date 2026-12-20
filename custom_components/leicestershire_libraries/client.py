@@ -26,6 +26,36 @@ class Unavailable(Exception):
     pass
 
 
+class CatalogueHTTPError(Unavailable):
+    def __init__(self, code):
+        self.code = code
+        super().__init__("Catalogue returned an HTTP error")
+
+
+class CatalogueTimeout(Unavailable):
+    pass
+
+
+class CatalogueConnectionError(Unavailable):
+    pass
+
+
+def failure_reason(error):
+    """Only fixed categories and a validated numeric HTTP status may leave the client."""
+    if isinstance(error, InvalidLogin):
+        return "sign_in_required"
+    if isinstance(error, CatalogueHTTPError):
+        code = error.code
+        return f"http_{code}" if type(code) is int and 100 <= code <= 599 else "http_error"
+    if isinstance(error, (TimeoutError, CatalogueTimeout)):
+        return "timeout"
+    if isinstance(error, (OSError, CatalogueConnectionError)):
+        return "connection_error"
+    if isinstance(error, Unavailable):
+        return "unexpected_catalogue_response"
+    return "unexpected_error"
+
+
 def display_author(raw: str | None) -> str | None:
     """Format a single inverted catalogue credit, keeping ambiguous credits intact."""
     if not raw:
@@ -331,9 +361,11 @@ class Client:
             with self.session.open(req, timeout=15) as response:
                 return BeautifulSoup(response.read(), "html.parser")
         except HTTPError as err:
-            raise Unavailable(f"Catalogue returned HTTP {err.code}") from None
-        except OSError:
-            raise Unavailable("Catalogue request failed") from None
+            raise CatalogueHTTPError(err.code) from None
+        except OSError as err:
+            if isinstance(getattr(err, "reason", err), TimeoutError):
+                raise CatalogueTimeout("Catalogue request timed out") from None
+            raise CatalogueConnectionError("Catalogue request failed") from None
 
     def form(self):
         page = self.request(BASE + "/")

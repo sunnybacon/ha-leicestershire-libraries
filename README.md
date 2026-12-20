@@ -28,6 +28,8 @@ Refreshes run at startup and on the hour, counting from UK midnight. Choose 1 (d
 
 Due soon includes today through seven days ahead by default. Incomplete household totals show as unavailable.
 
+Temporary failures retry at the next scheduled refresh. Sign-in failures pause polling for that card. **Download diagnostics** shows the last failure time, reason and consecutive failure count per anonymous account. Failure details survive recovery until the integration reloads or Home Assistant restarts.
+
 ## Renewals
 
 Polling never renews books. Calling these actions submits **real renewals** for eligible, confirmed free loans within the due-soon window. Renewing early can cost borrowing time.

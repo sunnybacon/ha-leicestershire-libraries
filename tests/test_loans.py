@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import Mock
+from urllib.error import HTTPError, URLError
 
 from bs4 import BeautifulSoup
 
@@ -17,6 +18,7 @@ from client import (
     InvalidLogin,
     Unavailable,
     display_author,
+    failure_reason,
     parse_dates,
     renewal_terms,
     renewal_url,
@@ -72,6 +74,24 @@ class Schedule(TestCase):
 
 
 class Catalogue(TestCase):
+    def test_safe_failure_categories(self):
+        client = Client("example", "example")
+        client.session = Mock()
+        for error, reason in [
+            (HTTPError(ACCOUNT, 503, "private", {}, None), "http_503"),
+            (URLError(TimeoutError("private")), "timeout"),
+            (TimeoutError("private"), "timeout"),
+            (URLError("private"), "connection_error"),
+        ]:
+            with self.subTest(reason=reason):
+                client.session.open.side_effect = error
+                with self.assertRaises(Unavailable) as caught:
+                    client.request(ACCOUNT)
+                self.assertEqual(failure_reason(caught.exception), reason)
+        self.assertEqual(failure_reason(InvalidLogin("private")), "sign_in_required")
+        self.assertEqual(failure_reason(Unavailable("private")), "unexpected_catalogue_response")
+        self.assertEqual(failure_reason(ValueError("private")), "unexpected_error")
+
     def test_decisions(self):
         for flag, msg, expected in [
             ("true", "Remaining renewals 5 Renewal charge £0.00", ("renewable", "free")),

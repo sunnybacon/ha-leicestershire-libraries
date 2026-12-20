@@ -104,21 +104,62 @@ class Runtime(IsolatedAsyncioTestCase):
             await self.lib.refresh(None)
             self.assertEqual(a.client.fetch.call_count, 2)
 
-    async def test_hourly_startup_and_backoff(self):
+    async def test_hourly_retry_and_recovery_diagnostics(self):
+        from custom_components.leicestershire_libraries.diagnostics import (
+            async_get_config_entry_diagnostics,
+        )
+
         a = self.lib.accounts["Alpha"]
         with patch("custom_components.leicestershire_libraries.dt.utcnow") as now:
             now.return_value = datetime(2027, 1, 2, 6, 59, 55, tzinfo=UTC)
             await self.lib.refresh(None, scheduled=True)
-            a.client.fetch.side_effect = TimeoutError()
+            a.client.fetch.side_effect = TimeoutError("private account data")
             now.return_value = now.return_value.replace(hour=7, minute=0, second=0)
             await self.lib.tick(now.return_value)
             self.assertEqual(a.client.fetch.call_count, 2)
+            await self.lib.refresh("Alpha")
+            self.assertEqual(a.client.fetch.call_count, 2)
             now.return_value = now.return_value.replace(hour=8)
             await self.lib.tick(now.return_value)
-            self.assertEqual(a.client.fetch.call_count, 2)
+            self.assertEqual(a.client.fetch.call_count, 3)
+            report = await async_get_config_entry_diagnostics(self.hass, self.entry)
+            first, second = report["accounts"]
+            self.assertEqual(first["consecutive_failures"], 2)
+            self.assertEqual(first["last_failure_reason"], "timeout")
+            self.assertEqual(first["last_failure"], now.return_value.isoformat())
+            self.assertEqual(second["consecutive_failures"], 0)
+            self.assertFalse(first["available"])
+            a.client.fetch.side_effect = None
             now.return_value = now.return_value.replace(hour=9)
             await self.lib.tick(now.return_value)
-            self.assertEqual(a.client.fetch.call_count, 3)
+            recovered = await async_get_config_entry_diagnostics(self.hass, self.entry)
+            self.assertEqual(a.client.fetch.call_count, 4)
+            item = recovered["accounts"][0]
+            self.assertEqual(item["consecutive_failures"], 0)
+            self.assertTrue(item["available"])
+            self.assertEqual(item["last_failure"], first["last_failure"])
+            self.assertEqual(item["last_failure_reason"], "timeout")
+            self.assertEqual(item["last_success"], now.return_value.isoformat())
+            for secret in (
+                "private account data",
+                "Alpha",
+                "Beta",
+                "fake",
+                "Example",
+                "username",
+                "password",
+            ):
+                self.assertNotIn(secret, str([report, recovered]))
+
+    async def test_failed_renewal_refresh_diagnostics(self):
+        from custom_components.leicestershire_libraries.services import renew
+
+        a = self.lib.accounts["Alpha"]
+        a.client.overview = Mock(side_effect=OSError("private"))
+        response = await renew(self.lib, {"account": "Alpha", "days_remaining": 1})
+        self.assertTrue(response["needs_checking"])
+        self.assertEqual(a.last_failure_reason, "connection_error")
+        self.assertEqual(a.failures, 1)
 
     async def test_update(self):
         await self.entities["button.household_library_refresh"].async_press()
