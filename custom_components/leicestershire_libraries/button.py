@@ -3,7 +3,7 @@
 from homeassistant.components.button import ButtonEntity
 from homeassistant.helpers import entity_registry as er
 
-from . import DOMAIN
+from . import DOMAIN, MANUAL_COOLDOWN
 from .entity import LibraryEntity
 
 
@@ -29,4 +29,15 @@ class Refresh(LibraryEntity, ButtonEntity):
         return any(not a.blocked for a in self.lib.accounts.values())
 
     async def async_press(self):
-        await self.lib.refresh(None)
+        if not any(a.busy for a in self.lib.accounts.values()):
+            await self.lib.refresh(None)
+
+    @property
+    def extra_state_attributes(self):
+        accounts = self.lib.accounts.values()
+        # Wait for the last eligible card so the next press refreshes the entire household.
+        last = max((a.attempt for a in accounts if not a.blocked and a.attempt), default=None)
+        return {
+            "refreshing": any(a.busy for a in accounts),
+            "next_refresh_allowed": (last + MANUAL_COOLDOWN).isoformat() if last else None,
+        }

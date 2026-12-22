@@ -23,6 +23,7 @@ Book details include a display name (`author`) and the original catalogue credit
 Each book includes `renewable`, `renewal_status`, `renewals_remaining` and `renewal_charge` (GBP). Unknown values are null. Use `renewal_decision` (`renewable`, `temporary`, `must_return` or `needs_checking`) and `renewal_reason` for reminders.
 
 Use `button.household_library_refresh` to refresh all cards. For one card, use `homeassistant.update_entity` on its loans sensor.
+The button exposes `refreshing` and `next_refresh_allowed` (UTC), so dashboards can show progress and wait for every eligible card’s 30-second cooldown.
 
 Refreshes run at startup and on the hour, counting from UK midnight. Choose 1 (default), 2, 3, 4, 6, 8, 12 or 24 hours under **Configure**. Manual refreshes never shift the schedule. Older intervals round up on upgrade.
 

@@ -1,6 +1,7 @@
 """Leicestershire Libraries."""
 
 import asyncio
+from datetime import timedelta
 
 from homeassistant.const import Platform
 from homeassistant.helpers import issue_registry as ir
@@ -12,6 +13,7 @@ from .model import UK, poll_hours, scheduled_hour
 from .services import register_actions
 
 DOMAIN = "leicestershire_libraries"
+MANUAL_COOLDOWN = timedelta(seconds=30)
 PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.CALENDAR]
 
 
@@ -89,10 +91,17 @@ class Library:
             await self.refresh(None, scheduled=True)
 
     async def refresh(self, key, scheduled=False):
+        try:
+            await self._refresh_accounts(key, scheduled)
+        finally:
+            # Publish idle even on cancellation. Keep the busy indication across cards.
+            self.notify()
+
+    async def _refresh_accounts(self, key, scheduled):
         for sid, a in self.selected(key).items():
             if self.closed or a.blocked or a.busy:
                 continue
-            if not scheduled and a.attempt and (dt.utcnow() - a.attempt).total_seconds() < 30:
+            if not scheduled and a.attempt and dt.utcnow() - a.attempt < MANUAL_COOLDOWN:
                 continue
             a.busy = True
             try:
@@ -100,6 +109,7 @@ class Library:
                     if self.closed:
                         return
                     a.attempt = dt.utcnow()
+                    self.notify()
                     try:
                         items = await self.hass.async_add_executor_job(a.client.fetch)
                     except Exception as error:

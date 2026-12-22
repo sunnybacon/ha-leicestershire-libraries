@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.3 — 2026-12-22
+
+- Show refresh progress and the next manual refresh time on the household button. Ignore repeat presses during a refresh.
+
 ## 0.3.2 — 2026-12-20
 
 - Retry temporary failures at the next scheduled refresh. Keep the sign-in block and 30-second manual refresh cooldown.

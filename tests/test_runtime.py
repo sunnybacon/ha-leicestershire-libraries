@@ -54,6 +54,34 @@ class Runtime(IsolatedAsyncioTestCase):
             patch("custom_components.leicestershire_libraries.asyncio.sleep", new=AsyncMock())
         )
 
+    async def test_household_refresh_feedback(self):
+        button = self.entities["button.household_library_refresh"]
+        events = []
+        self.lib.listeners.add(lambda: events.append(button.extra_state_attributes))
+        self.assertIsNone(button.extra_state_attributes["next_refresh_allowed"])
+        with patch("custom_components.leicestershire_libraries.dt.utcnow") as now:
+            now.return_value = datetime(2027, 1, 2, 7, tzinfo=UTC)
+
+            async def fetch(fn):
+                self.assertTrue(events[-1]["refreshing"])
+                await button.async_press()
+                now.return_value += timedelta(seconds=4)
+                return fn()
+
+            self.hass.async_add_executor_job.side_effect = fetch
+            await button.async_press()
+            self.assertEqual(self.hass.async_add_executor_job.await_count, 2)
+            self.assertTrue(all(event["refreshing"] for event in events[:-1]))
+            self.assertFalse(events[-1]["refreshing"])
+            self.assertEqual(events[-1]["next_refresh_allowed"], "2027-01-02T07:00:34+00:00")
+            await button.async_press()
+            self.assertEqual(self.hass.async_add_executor_job.await_count, 2)
+            self.lib.accounts["Alpha"].client.fetch.side_effect = TimeoutError()
+            await self.lib.refresh(None, scheduled=True)
+            self.assertFalse(events[-1]["refreshing"])
+            self.assertFalse(self.lib.ready(None))
+            self.assertEqual(events[-1]["next_refresh_allowed"], "2027-01-02T07:00:42+00:00")
+
     async def test_options_and_upgrade(self):
         from unittest.mock import PropertyMock
 
