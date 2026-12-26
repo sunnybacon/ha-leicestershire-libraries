@@ -1,5 +1,10 @@
 # Changes
 
+## 0.3.5 — 2026-12-26
+
+- Start scheduled refreshes at 06:00 UK time, skip 22:00–05:59 and add a random delay of up to 15 minutes per slot.
+- Move hourly installations to the new two-hour minimum and default. Manual refreshes, startup and renewals are unchanged.
+
 ## 0.3.4 — 2026-12-26
 
 - Skip scheduled refreshes from 03:00 to 05:59 UK time. Startup, manual refreshes and renewals are unaffected.

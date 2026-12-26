@@ -2,14 +2,15 @@
 
 import asyncio
 from datetime import timedelta
+from random import randint
 
 from homeassistant.const import Platform
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.event import async_track_utc_time_change
+from homeassistant.helpers.event import async_call_later, async_track_utc_time_change
 from homeassistant.util import dt as dt
 
 from .client import Client, InvalidLogin, failure_reason
-from .model import UK, poll_hours, scheduled_hour
+from .model import DEFAULT_HOURS, UK, poll_hours, scheduled_hour
 from .services import register_actions
 
 DOMAIN = "leicestershire_libraries"
@@ -66,6 +67,7 @@ class Library:
         self.lock = asyncio.Lock()
         self.today = dt.utcnow().astimezone(UK).date()
         self.closed = False
+        self.cancel_poll = None
 
     def notify(self):
         if not self.closed:
@@ -87,8 +89,22 @@ class Library:
         if today != self.today:
             self.today = today
             self.notify()
-        if scheduled_hour(now, self.entry.options.get("hours", 1)):
+        if self.closed or not scheduled_hour(now, self.entry.options.get("hours", DEFAULT_HOURS)):
+            return
+        delay = randint(0, 900)
+        if not delay:
             await self.refresh(None, scheduled=True)
+            return
+
+        async def poll(when):
+            self.cancel_poll = None
+            # Options can change while a scheduled poll is waiting.
+            if self.closed or when >= now + timedelta(hours=1):
+                return
+            if scheduled_hour(now, self.entry.options.get("hours", DEFAULT_HOURS)):
+                await self.refresh(None, scheduled=True)
+
+        self.cancel_poll = async_call_later(self.hass, delay, poll)
 
     async def refresh(self, key, scheduled=False):
         try:
@@ -151,8 +167,8 @@ async def async_setup(hass, config):
 
 
 async def async_setup_entry(hass, entry):
-    hours = poll_hours(entry.options.get("hours", 1))
-    if entry.options.get("hours", 1) != hours:
+    hours = poll_hours(entry.options.get("hours", DEFAULT_HOURS))
+    if entry.options.get("hours", DEFAULT_HOURS) != hours:
         hass.config_entries.async_update_entry(entry, options={**entry.options, "hours": hours})
     lib = entry.runtime_data = Library(hass, entry)
     entry.async_on_unload(entry.add_update_listener(changed))
@@ -168,6 +184,8 @@ async def async_unload_entry(hass, entry):
     success = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if success:
         entry.runtime_data.closed = True
+        if entry.runtime_data.cancel_poll:
+            entry.runtime_data.cancel_poll()
     return success
 
 

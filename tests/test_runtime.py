@@ -27,6 +27,9 @@ class Runtime(IsolatedAsyncioTestCase):
         self.hass = Mock()
         self.hass.async_add_executor_job = AsyncMock(side_effect=lambda f: f())
         self.lib = self.entry.runtime_data = Library(self.hass, self.entry)
+        self.delay = self.enterContext(
+            patch("custom_components.leicestershire_libraries.randint", return_value=0)
+        )
         self.entities = {}
         self.registry = Mock()
         self.registry.async_get_entity_id.return_value = None
@@ -87,7 +90,7 @@ class Runtime(IsolatedAsyncioTestCase):
 
         from custom_components.leicestershire_libraries import async_setup_entry, config_flow
 
-        self.entry.options = {"hours": 5, "days": 4}
+        self.entry.options = {"hours": 1, "days": 4}
         self.entry.async_on_unload = Mock()
         self.entry.add_update_listener = Mock()
         self.entry.async_create_background_task = Mock(
@@ -99,7 +102,7 @@ class Runtime(IsolatedAsyncioTestCase):
         ) as track:
             await async_setup_entry(self.hass, self.entry)
             self.hass.config_entries.async_update_entry.assert_called_once_with(
-                self.entry, options={"hours": 6, "days": 4}
+                self.entry, options={"hours": 2, "days": 4}
             )
             track.assert_called_once_with(
                 self.hass, self.entry.runtime_data.tick, minute=0, second=0
@@ -132,28 +135,51 @@ class Runtime(IsolatedAsyncioTestCase):
             await self.lib.refresh(None)
             self.assertEqual(a.client.fetch.call_count, 2)
 
+    async def test_random_delay_per_slot_and_unload(self):
+        from custom_components.leicestershire_libraries import async_unload_entry
+
+        client = self.lib.accounts["Alpha"].client
+        start = datetime(2027, 1, 2, 6, tzinfo=UTC)
+        self.delay.side_effect = [900, 37]
+        with patch("custom_components.leicestershire_libraries.async_call_later") as later:
+            await self.lib.tick(start)
+            self.delay.assert_called_once_with(0, 900)
+            client.fetch.assert_not_called()
+            self.assertEqual(later.call_args.args[1], 900)
+            await later.call_args.args[2](start + timedelta(minutes=15))
+            client.fetch.assert_called_once()
+            await self.lib.tick(start + timedelta(hours=1))
+            later.assert_called_once()
+            await self.lib.tick(start + timedelta(hours=2))
+            self.assertEqual(later.call_args.args[1], 37)
+            self.hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
+            await async_unload_entry(self.hass, self.entry)
+            later.return_value.assert_called_once()
+            await later.call_args.args[2](start + timedelta(hours=2, seconds=37))
+            client.fetch.assert_called_once()
+
     async def test_quiet_hours_only_skip_clock_ticks(self):
         from custom_components.leicestershire_libraries.services import renew
 
         client = self.lib.accounts["Alpha"].client
         with patch("custom_components.leicestershire_libraries.dt.utcnow") as now:
-            for hour in (2, 3, 4, 5):
+            for hour in range(6):
                 now.return_value = datetime(2027, 1, 2, hour, tzinfo=UTC)
                 await self.lib.tick(now.return_value)
-            client.fetch.assert_called_once()
+            client.fetch.assert_not_called()
             await self.lib.refresh(None, scheduled=True)  # Startup read
             now.return_value += timedelta(minutes=1)
             await self.entities["button.household_library_refresh"].async_press()
-            self.assertEqual(client.fetch.call_count, 3)
+            self.assertEqual(client.fetch.call_count, 2)
             client.overview = Mock(return_value=self.loans_page([("a", 1, "0.00")]))
             client.renew_one = Mock(return_value=self.loans_page([("a", 21, "0.00")]))
             result = await renew(self.lib, {"account": "Alpha", "days_remaining": 1})
             self.assertEqual(result["renewed"], 1)
             now.return_value = now.return_value.replace(hour=6, minute=0)
             await self.lib.tick(now.return_value)
-            self.assertEqual(client.fetch.call_count, 4)
+            self.assertEqual(client.fetch.call_count, 3)
 
-    async def test_hourly_retry_and_recovery_diagnostics(self):
+    async def test_scheduled_retry_and_recovery_diagnostics(self):
         from custom_components.leicestershire_libraries.diagnostics import (
             async_get_config_entry_diagnostics,
         )
@@ -163,12 +189,12 @@ class Runtime(IsolatedAsyncioTestCase):
             now.return_value = datetime(2027, 1, 2, 6, 59, 55, tzinfo=UTC)
             await self.lib.refresh(None, scheduled=True)
             a.client.fetch.side_effect = TimeoutError("private account data")
-            now.return_value = now.return_value.replace(hour=7, minute=0, second=0)
+            now.return_value = now.return_value.replace(hour=8, minute=0, second=0)
             await self.lib.tick(now.return_value)
             self.assertEqual(a.client.fetch.call_count, 2)
             await self.lib.refresh("Alpha")
             self.assertEqual(a.client.fetch.call_count, 2)
-            now.return_value = now.return_value.replace(hour=8)
+            now.return_value = now.return_value.replace(hour=10)
             await self.lib.tick(now.return_value)
             self.assertEqual(a.client.fetch.call_count, 3)
             report = await async_get_config_entry_diagnostics(self.hass, self.entry)
@@ -179,7 +205,7 @@ class Runtime(IsolatedAsyncioTestCase):
             self.assertEqual(second["consecutive_failures"], 0)
             self.assertFalse(first["available"])
             a.client.fetch.side_effect = None
-            now.return_value = now.return_value.replace(hour=9)
+            now.return_value = now.return_value.replace(hour=12)
             await self.lib.tick(now.return_value)
             recovered = await async_get_config_entry_diagnostics(self.hass, self.entry)
             self.assertEqual(a.client.fetch.call_count, 4)

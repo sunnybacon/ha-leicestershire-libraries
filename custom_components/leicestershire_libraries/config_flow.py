@@ -8,7 +8,7 @@ from homeassistant.util import slugify
 
 from . import DOMAIN
 from .client import Client, InvalidLogin
-from .model import POLL_HOURS, poll_hours
+from .model import DEFAULT_HOURS, POLL_HOURS, poll_hours
 
 MASK = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
 
@@ -43,7 +43,7 @@ class Settings(config_entries.OptionsFlow):
             data_schema=vol.Schema(
                 {
                     vol.Required(
-                        "hours", default=str(current.get("hours", 1))
+                        "hours", default=str(current.get("hours", DEFAULT_HOURS))
                     ): selector.SelectSelector(
                         selector.SelectSelectorConfig(
                             options=[str(h) for h in POLL_HOURS],

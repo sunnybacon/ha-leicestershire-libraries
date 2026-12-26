@@ -25,7 +25,7 @@ Each book includes `renewable`, `renewal_status`, `renewals_remaining` and `rene
 Use `button.household_library_refresh` to refresh all cards. For one card, use `homeassistant.update_entity` on its loans sensor.
 The button exposes `refreshing` and `next_refresh_allowed` (UTC), so dashboards can show progress and wait for every eligible card’s 30-second cooldown.
 
-Scheduled refreshes count from UK midnight and skip 03:00–05:59 UK time. Choose 1 (default), 2, 3, 4, 6, 8, 12 or 24 hours under **Configure**. Startup, manual refreshes and renewals still work during quiet hours and never shift the schedule. Older intervals round up on upgrade.
+Scheduled refreshes start at 06:00 UK time each day and pause from 22:00 to 05:59. Each slot has a random delay of up to 15 minutes. Choose 2 (default), 3, 4, 6, 8, 12 or 24 hours under **Configure**. Hourly settings upgrade to two hours. Startup, manual refreshes and renewals work at any time without shifting the schedule.
 
 Due soon includes today through seven days ahead by default. Incomplete household totals show as unavailable.
 

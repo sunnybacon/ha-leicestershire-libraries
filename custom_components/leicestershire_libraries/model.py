@@ -6,7 +6,8 @@ from zoneinfo import ZoneInfo
 
 UK = ZoneInfo("Europe/London")
 DAY = timedelta(days=1)
-POLL_HOURS = (1, 2, 3, 4, 6, 8, 12, 24)
+POLL_HOURS = (2, 3, 4, 6, 8, 12, 24)
+DEFAULT_HOURS = POLL_HOURS[0]
 
 
 def poll_hours(value):
@@ -15,11 +16,9 @@ def poll_hours(value):
 
 
 def scheduled_hour(now, hours):
-    """The UTC hour callback also covers both occurrences of 01:00 in autumn."""
+    """Anchor each day's slots to 06:00 UK time, including on clock changes."""
     local = now.astimezone(UK)
-    if 3 <= local.hour < 6:
-        return False
-    return local.minute == 0 and local.hour % hours == 0
+    return local.minute == 0 and 6 <= local.hour < 22 and (local.hour - 6) % hours == 0
 
 
 def books(accounts, today):

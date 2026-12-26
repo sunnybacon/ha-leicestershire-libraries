@@ -55,22 +55,22 @@ class Schedule(TestCase):
             self.assertEqual(poll_hours(value), expected)
             self.assertEqual(poll_hours(str(value)), expected)
 
-    def test_midnight_alignment_in_winter_and_summer(self):
+    def test_daytime_alignment_in_winter_and_summer(self):
+        self.assertEqual(POLL_HOURS, (2, 3, 4, 6, 8, 12, 24))
         for month, offset in ((1, 0), (7, 1)):
             for hours in POLL_HOURS:
                 start = datetime(2027, month, 2, tzinfo=UTC) - timedelta(hours=offset)
                 slots = [
                     i for i in range(1440) if scheduled_hour(start + timedelta(minutes=i), hours)
                 ]
-                expected = [h * 60 for h in range(0, 24, hours) if h not in (3, 4, 5)]
+                expected = [h * 60 for h in range(6, 22, hours)]
                 self.assertEqual(slots, expected)
 
     def test_clock_changes(self):
         for month, day, length in ((3, 28, 23), (10, 31, 25)):
             start = datetime(2027, month, day, tzinfo=UTC) - timedelta(hours=int(month == 10))
             times = [start + timedelta(hours=h) for h in range(length)]
-            self.assertEqual(sum(scheduled_hour(t, 1) for t in times), length - 3)
-            self.assertEqual(sum(scheduled_hour(t, 2) for t in times), 11)
+            self.assertEqual(sum(scheduled_hour(t, 2) for t in times), 8)
             self.assertEqual(sum(scheduled_hour(t, 24) for t in times), 1)
 
 

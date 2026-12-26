@@ -1,10 +1,12 @@
 """Report cached refresh health without account or loan details."""
 
+from .model import DEFAULT_HOURS
+
 
 async def async_get_config_entry_diagnostics(hass, entry):
     """Never access the catalogue or include raw errors in diagnostics."""
     return {
-        "refresh_interval_hours": entry.options.get("hours", 1),
+        "refresh_interval_hours": entry.options.get("hours", DEFAULT_HOURS),
         "accounts": [
             {
                 "available": account.ok,
