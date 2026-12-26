@@ -17,6 +17,8 @@ def poll_hours(value):
 def scheduled_hour(now, hours):
     """The UTC hour callback also covers both occurrences of 01:00 in autumn."""
     local = now.astimezone(UK)
+    if 3 <= local.hour < 6:
+        return False
     return local.minute == 0 and local.hour % hours == 0
 
 

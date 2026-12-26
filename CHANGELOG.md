@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.4 — 2026-12-26
+
+- Skip scheduled refreshes from 03:00 to 05:59 UK time. Startup, manual refreshes and renewals are unaffected.
+
 ## 0.3.3 — 2026-12-22
 
 - Show refresh progress and the next manual refresh time on the household button. Ignore repeat presses during a refresh.

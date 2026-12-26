@@ -62,14 +62,15 @@ class Schedule(TestCase):
                 slots = [
                     i for i in range(1440) if scheduled_hour(start + timedelta(minutes=i), hours)
                 ]
-                self.assertEqual(slots, list(range(0, 1440, 60 * hours)))
+                expected = [h * 60 for h in range(0, 24, hours) if h not in (3, 4, 5)]
+                self.assertEqual(slots, expected)
 
     def test_clock_changes(self):
         for month, day, length in ((3, 28, 23), (10, 31, 25)):
             start = datetime(2027, month, day, tzinfo=UTC) - timedelta(hours=int(month == 10))
             times = [start + timedelta(hours=h) for h in range(length)]
-            self.assertEqual(sum(scheduled_hour(t, 1) for t in times), length)
-            self.assertEqual(sum(scheduled_hour(t, 2) for t in times), 12)
+            self.assertEqual(sum(scheduled_hour(t, 1) for t in times), length - 3)
+            self.assertEqual(sum(scheduled_hour(t, 2) for t in times), 11)
             self.assertEqual(sum(scheduled_hour(t, 24) for t in times), 1)
 
 

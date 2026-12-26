@@ -132,6 +132,27 @@ class Runtime(IsolatedAsyncioTestCase):
             await self.lib.refresh(None)
             self.assertEqual(a.client.fetch.call_count, 2)
 
+    async def test_quiet_hours_only_skip_clock_ticks(self):
+        from custom_components.leicestershire_libraries.services import renew
+
+        client = self.lib.accounts["Alpha"].client
+        with patch("custom_components.leicestershire_libraries.dt.utcnow") as now:
+            for hour in (2, 3, 4, 5):
+                now.return_value = datetime(2027, 1, 2, hour, tzinfo=UTC)
+                await self.lib.tick(now.return_value)
+            client.fetch.assert_called_once()
+            await self.lib.refresh(None, scheduled=True)  # Startup read
+            now.return_value += timedelta(minutes=1)
+            await self.entities["button.household_library_refresh"].async_press()
+            self.assertEqual(client.fetch.call_count, 3)
+            client.overview = Mock(return_value=self.loans_page([("a", 1, "0.00")]))
+            client.renew_one = Mock(return_value=self.loans_page([("a", 21, "0.00")]))
+            result = await renew(self.lib, {"account": "Alpha", "days_remaining": 1})
+            self.assertEqual(result["renewed"], 1)
+            now.return_value = now.return_value.replace(hour=6, minute=0)
+            await self.lib.tick(now.return_value)
+            self.assertEqual(client.fetch.call_count, 4)
+
     async def test_hourly_retry_and_recovery_diagnostics(self):
         from custom_components.leicestershire_libraries.diagnostics import (
             async_get_config_entry_diagnostics,
