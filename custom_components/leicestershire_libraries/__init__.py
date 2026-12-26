@@ -15,6 +15,7 @@ from .services import register_actions
 
 DOMAIN = "leicestershire_libraries"
 MANUAL_COOLDOWN = timedelta(seconds=30)
+POLL_FRESHNESS = timedelta(minutes=15)
 PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.CALENDAR]
 
 
@@ -91,10 +92,8 @@ class Library:
             self.notify()
         if self.closed or not scheduled_hour(now, self.entry.options.get("hours", DEFAULT_HOURS)):
             return
-        delay = randint(0, 900)
-        if not delay:
-            await self.refresh(None, scheduled=True)
-            return
+        # Give on-the-hour renewal automations a head start on the shared lock.
+        delay = randint(5, 900)
 
         async def poll(when):
             self.cancel_poll = None
@@ -114,6 +113,7 @@ class Library:
             self.notify()
 
     async def _refresh_accounts(self, key, scheduled):
+        cutoff = dt.utcnow() - POLL_FRESHNESS if scheduled else None
         for sid, a in self.selected(key).items():
             if self.closed or a.blocked or a.busy:
                 continue
@@ -124,6 +124,11 @@ class Library:
                 async with self.lock:
                     if self.closed:
                         return
+                    # A renewal may have finished while we waited for the lock.
+                    if cutoff and a.ok and a.updated and a.updated >= cutoff:
+                        continue
+                    if a.blocked:
+                        continue
                     a.attempt = dt.utcnow()
                     self.notify()
                     try:

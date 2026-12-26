@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.6 — 2026-12-26
+
+- Skip scheduled reads for cards successfully checked in the previous 15 minutes. Give on-the-hour renewals a five-second head start. Manual refreshes keep the 30-second cooldown.
+
 ## 0.3.5 — 2026-12-26
 
 - Start scheduled refreshes at 06:00 UK time, skip 22:00–05:59 and add a random delay of up to 15 minutes per slot.

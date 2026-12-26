@@ -29,6 +29,8 @@ Scheduled refreshes start at 06:00 UK time each day and pause from 22:00 to 05:5
 
 Due soon includes today through seven days ahead by default. Incomplete household totals show as unavailable.
 
+Scheduled polls skip cards successfully checked in the last 15 minutes, including by a renewal action. Manual refreshes keep their 30-second cooldown.
+
 Temporary failures retry at the next scheduled refresh. Sign-in failures pause polling for that card. **Download diagnostics** shows the last failure time, reason and consecutive failure count per anonymous account. Failure details survive recovery until the integration reloads or Home Assistant restarts.
 
 ## Renewals
